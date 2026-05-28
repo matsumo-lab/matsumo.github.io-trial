@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卓決め抽選</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .slot-machine {
+            background: linear-gradient(145deg, #f8fafc, #ffffff);
+            border: 4px solid #e2e8f0;
+            border-radius: 20px;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.05), 0 5px 15px -5px rgba(0,0,0,0.1);
+            height: 120px;
+            width: 100px;
+            margin: 0 auto;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+        }
+        
+        .slot-window {
+            height: 100%;
+            width: 100%;
+            position: relative;
+        }
+
+        .slot-reel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .slot-number {
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Arial Black', sans-serif;
+            font-size: 70px;
+            font-weight: 900;
+            color: #3b82f6;
+            text-shadow: 2px 2px 4px rgba(59, 130, 246, 0.2);
+            flex-shrink: 0;
+        }
+
+        .slot-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0.9) 0%,
+                transparent 20%,
+                transparent 80%,
+                rgba(255,255,255,0.9) 100%
+            );
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .mode-card {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .mode-card.active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            transform: scale(1.05);
+        }
+
+        .winning-flash {
+            animation: flash 0.15s ease-in-out 4;
+        }
+        @keyframes flash {
+            0%, 100% { background-color: #ffffff; }
+            50% { background-color: #dbeafe; }
+        }
+
+        /* Group colors */
+        .group-1-pre { background-color: #f8fafc; border-color: #e2e8f0; color: #94a3b8; opacity: 0.7; }
+        .group-1-done { background-color: #eff6ff; border-color: #bfdbfe; color: #1e40af; opacity: 1; }
+        
+        .group-2-pre { background-color: #f8fafc; border-color: #e2e8f0; color: #94a3b8; opacity: 0.7; }
+        .group-2-done { background-color: #f0fdf4; border-color: #bbf7d0; color: #166534; opacity: 1; }
+        
+        .group-3-pre { background-color: #f8fafc; border-color: #e2e8f0; color: #94a3b8; opacity: 0.7; }
+        .group-3-done { background-color: #fffaf5; border-color: #fed7aa; color: #9a3412; opacity: 1; }
+
+        .border-blue-subtle { border-color: #dbeafe; }
+        .border-green-subtle { border-color: #dcfce7; }
+        .border-orange-subtle { border-color: #ffedd5; }
+
+        @keyframes spin-loop {
+            from { transform: translateY(0); }
+            to { transform: translateY(-1200px); }
+        }
+        .spinning {
+            animation: spin-loop 0.4s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center py-2 px-2 text-slate-800">
+    <div class="bg-white p-4 rounded-2xl shadow-lg w-full max-w-lg text-center border border-slate-100">
+        <h1 class="text-xl font-black mb-4 border-b-2 border-blue-500 pb-1 inline-block">卓決め抽選</h1>
+
+        <!-- Mode Selection -->
+        <div id="mode-phase">
+            <p class="text-base text-gray-700 mb-4 font-bold">人数を選択してください：</p>
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div id="mode-8" onclick="selectMode(8)" class="mode-card p-4 border-2 border-slate-200 rounded-xl active">
+                    <div class="text-3xl font-black text-blue-500 mb-1">8</div>
+                    <div class="text-xs font-bold text-slate-600">8分割</div>
+                </div>
+                <div id="mode-12" onclick="selectMode(12)" class="mode-card p-4 border-2 border-slate-200 rounded-xl">
+                    <div class="text-3xl font-black text-blue-500 mb-1">12</div>
+                    <div class="text-xs font-bold text-slate-600">12分割</div>
+                </div>
+            </div>
+            <button onclick="confirmMode()" class="w-full bg-slate-800 text-white text-base font-bold py-3 rounded-xl hover:bg-slate-700 transition active:scale-95 shadow-md">
+                次へ進む
+            </button>
+        </div>
+
+        <!-- Setup Phase -->
+        <div id="setup-phase" class="hidden">
+            <p class="text-xs text-gray-600 mb-3 text-left font-bold">名前を確認・修正：</p>
+            <div id="input-container" class="grid grid-cols-2 gap-2 mb-4"></div>
+            <div class="flex gap-2">
+                <button onclick="backToMode()" class="flex-1 bg-slate-200 text-slate-700 text-sm font-bold py-3 rounded-xl hover:bg-slate-300 transition">
+                    戻る
+                </button>
+                <button onclick="startGame()" class="flex-[2] bg-blue-600 text-white text-base font-bold py-3 rounded-xl hover:bg-blue-700 transition active:scale-95 shadow-lg">
+                    準備完了！
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Phase -->
+        <div id="game-phase" class="hidden">
+            <div class="flex justify-between mb-2">
+                <button onclick="backToSetup()" class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded-md font-bold hover:bg-slate-200 transition">
+                    ← 名前修正
+                </button>
+                <button onclick="fullReset()" class="text-[10px] bg-red-50 text-red-500 px-2 py-1 rounded-md font-bold hover:bg-red-100 transition border border-red-100">
+                    最初から
+                </button>
+            </div>
+
+            <div id="display-panel" class="slot-machine mb-3">
+                <div class="slot-overlay"></div>
+                <div class="slot-window">
+                    <div id="slot-reel" class="slot-reel">
+                        <div class="slot-number">?</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Control Button -->
+            <div id="slot-controls" class="mb-4">
+                <p id="current-player-label" class="text-[10px] font-bold text-slate-500 mb-1">参加者を選択してください</p>
+                <button id="main-btn" disabled onclick="handleMainButtonClick()" class="w-full max-w-[160px] mx-auto bg-slate-200 text-slate-400 text-base font-black py-2.5 rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50">
+                    待機中
+                </button>
+            </div>
+
+            <div class="mb-4">
+                <h3 class="text-[10px] font-bold text-slate-400 mb-2 uppercase tracking-widest text-center">待機中</h3>
+                <div id="player-buttons" class="flex flex-wrap justify-center gap-1.5"></div>
+            </div>
+
+            <div class="mt-2 border-t pt-3">
+                <h3 class="text-[10px] font-bold text-slate-400 mb-2 uppercase tracking-widest text-center">結果リスト</h3>
+                <div id="history-list" class="grid grid-cols-2 gap-2 px-0"></div>
+            </div>
+        </div>
+
+        <!-- Modal -->
+        <div id="result-modal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+            <div class="bg-white p-6 rounded-2xl shadow-2xl text-center max-w-xs w-full">
+                <h2 class="text-xl font-bold mb-1">決定！</h2>
+                <p id="result-text" class="text-slate-600 mb-2 text-base"></p>
+                <div id="modal-number" class="text-7xl font-black text-blue-600 mb-4 drop-shadow-lg">?</div>
+                <button onclick="closeModal()" class="w-full bg-slate-800 text-white py-3 rounded-xl text-base font-bold hover:bg-slate-700 transition">次へ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let totalCount = 8;
+        let players = [];
+        let availableNumbers = [];
+        let isSpinning = false;
+        let historyDict = {};
+        let selectedPlayer = null;
+
+        window.onload = function() {
+            const savedCount = localStorage.getItem('roulette_total_count');
+            if (savedCount) selectMode(parseInt(savedCount));
+        };
+
+        function selectMode(count) {
+            totalCount = count;
+            localStorage.setItem('roulette_total_count', count);
+            document.getElementById('mode-8').classList.toggle('active', count === 8);
+            document.getElementById('mode-12').classList.toggle('active', count === 12);
+        }
+
+        function confirmMode() {
+            document.getElementById('mode-phase').classList.add('hidden');
+            document.getElementById('setup-phase').classList.remove('hidden');
+            
+            const savedNames = JSON.parse(localStorage.getItem(`roulette_names_${totalCount}`) || '[]');
+            const container = document.getElementById('input-container');
+            container.innerHTML = '';
+            for (let i = 1; i <= totalCount; i++) {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = savedNames[i-1] || `プレ${i}`;
+                input.className = 'player-input border-2 border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition';
+                input.onfocus = function() { if (this.value.startsWith('プレ')) this.value = ''; };
+                container.appendChild(input);
+            }
+            availableNumbers = Array.from({length: totalCount}, (_, i) => i + 1);
+            historyDict = {};
+        }
+
+        function backToMode() {
+            document.getElementById('mode-phase').classList.remove('hidden');
+            document.getElementById('setup-phase').classList.add('hidden');
+        }
+
+        function backToSetup() {
+            if (isSpinning) return;
+            document.getElementById('setup-phase').classList.remove('hidden');
+            document.getElementById('game-phase').classList.add('hidden');
+            historyDict = {};
+            selectedPlayer = null;
+            availableNumbers = Array.from({length: totalCount}, (_, i) => i + 1);
+            resetReel();
+        }
+
+        function fullReset() {
+            if (isSpinning) return;
+            if (Object.keys(historyDict).length > 0 && !confirm("リセットしますか？")) return;
+            document.getElementById('mode-phase').classList.remove('hidden');
+            document.getElementById('setup-phase').classList.add('hidden');
+            document.getElementById('game-phase').classList.add('hidden');
+            historyDict = {};
+            selectedPlayer = null;
+            resetReel();
+        }
+
+        function resetReel() {
+            const reel = document.getElementById('slot-reel');
+            reel.className = 'slot-reel';
+            reel.style.transition = 'none';
+            reel.style.transform = 'translateY(0px)';
+            reel.innerHTML = '<div class="slot-number">?</div>';
+            updateMainButtonUI();
+        }
+
+        function startGame() {
+            const inputs = document.querySelectorAll('.player-input');
+            const newPlayers = Array.from(inputs).map(i => i.value.trim()).filter(v => v !== "");
+            if (newPlayers.length !== totalCount) {
+                alert("全員の名前を入力してください");
+                return;
+            }
+            localStorage.setItem(`roulette_names_${totalCount}`, JSON.stringify(newPlayers));
+            players = [...newPlayers];
+            document.getElementById('setup-phase').classList.add('hidden');
+            document.getElementById('game-phase').classList.remove('hidden');
+            updateHistoryUI();
+            updatePlayerButtons();
+            resetReel();
+        }
+
+        function updatePlayerButtons() {
+            const container = document.getElementById('player-buttons');
+            container.innerHTML = '';
+            if (players.length > 0) {
+                players.forEach(name => {
+                    const btn = document.createElement('button');
+                    btn.innerText = name;
+                    const isSelected = name === selectedPlayer;
+                    btn.className = `px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-90 shadow-sm border ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-700'}`;
+                    btn.onclick = () => selectPlayer(name);
+                    container.appendChild(btn);
+                });
+            } else {
+                container.innerHTML = `<p class="text-sm text-green-600 font-black">完了！</p>`;
+            }
+        }
+
+        function selectPlayer(name) {
+            if (isSpinning) return;
+            selectedPlayer = name;
+            updatePlayerButtons();
+            updateMainButtonUI();
+        }
+
+        function updateMainButtonUI() {
+            const btn = document.getElementById('main-btn');
+            const label = document.getElementById('current-player-label');
+            
+            if (isSpinning) {
+                btn.innerText = "ストップ！";
+                btn.className = "w-full max-w-[160px] mx-auto bg-red-500 text-white text-base font-black py-2.5 rounded-xl shadow-md transition-all active:scale-95";
+                btn.disabled = false;
+                label.innerText = `${selectedPlayer} さん抽選中...`;
+            } else if (selectedPlayer) {
+                btn.innerText = "抽選開始！";
+                btn.className = "w-full max-w-[160px] mx-auto bg-blue-600 text-white text-base font-black py-2.5 rounded-xl shadow-md transition-all active:scale-95";
+                btn.disabled = false;
+                label.innerText = `${selectedPlayer} さんを選択`;
+            } else {
+                btn.innerText = "参加者を選択";
+                btn.className = "w-full max-w-[160px] mx-auto bg-slate-100 text-slate-400 text-xs font-black py-2 rounded-xl shadow-sm";
+                btn.disabled = true;
+                label.innerText = "待機リストから選んでください";
+            }
+        }
+
+        function handleMainButtonClick() {
+            if (!isSpinning) startSpinning();
+            else stopSpinning();
+        }
+
+        function startSpinning() {
+            if (!selectedPlayer) return;
+            isSpinning = true;
+            const reel = document.getElementById('slot-reel');
+            let reelNumbers = [];
+            for (let i = 1; i <= 10; i++) {
+                reelNumbers.push(Math.floor(Math.random() * totalCount) + 1);
+            }
+            reel.style.transition = 'none';
+            reel.style.transform = 'translateY(0px)';
+            reel.innerHTML = reelNumbers.map(n => `<div class="slot-number">${n}</div>`).join('') + `<div class="slot-number">${reelNumbers[0]}</div>`;
+            reel.classList.add('spinning');
+            updateMainButtonUI();
+        }
+
+        function stopSpinning() {
+            const reel = document.getElementById('slot-reel');
+            const resultNum = availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
+            const computedStyle = window.getComputedStyle(reel);
+            const matrix = new WebKitCSSMatrix(computedStyle.transform);
+            const currentY = matrix.m41;
+            
+            reel.classList.remove('spinning');
+            reel.style.transform = `translateY(${currentY}px)`;
+            
+            const itemHeight = 120;
+            const stopCount = 8;
+            const finalReel = [];
+            finalReel.push(Math.floor(Math.random() * totalCount) + 1);
+            for(let i=0; i < stopCount - 1; i++) {
+                finalReel.push(Math.floor(Math.random() * totalCount) + 1);
+            }
+            finalReel.push(resultNum);
+            
+            reel.innerHTML = finalReel.map(n => `<div class="slot-number">${n}</div>`).join('');
+            reel.style.transform = 'translateY(0px)';
+            
+            setTimeout(() => {
+                const targetY = -(finalReel.length - 1) * itemHeight;
+                reel.style.transition = 'transform 1.8s cubic-bezier(0.15, 0, 0.05, 1)';
+                reel.style.transform = `translateY(${targetY}px)`;
+            }, 40);
+
+            setTimeout(() => {
+                const panel = document.getElementById('display-panel');
+                panel.classList.add('winning-flash');
+                reel.lastElementChild.style.color = '#ef4444';
+                setTimeout(() => {
+                    panel.classList.remove('winning-flash');
+                    handleResult(selectedPlayer, resultNum);
+                }, 600);
+            }, 1900);
+        }
+
+        function handleResult(name, num) {
+            players = players.filter(p => p !== name);
+            availableNumbers = availableNumbers.filter(n => n !== num);
+            historyDict[num] = name;
+            document.getElementById('result-text').innerText = `${name} さん`;
+            document.getElementById('modal-number').innerText = num;
+            document.getElementById('result-modal').classList.remove('hidden');
+            isSpinning = false;
+            selectedPlayer = null;
+        }
+
+        function closeModal() {
+            document.getElementById('result-modal').classList.add('hidden');
+            updateHistoryUI();
+            updatePlayerButtons();
+            updateMainButtonUI();
+            const reel = document.getElementById('slot-reel');
+            const lastNum = reel.lastElementChild ? reel.lastElementChild.innerText : "?";
+            reel.style.transition = 'none';
+            reel.style.transform = 'translateY(0px)';
+            reel.innerHTML = `<div class="slot-number">${lastNum}</div>`;
+        }
+
+        function updateHistoryUI() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            for (let i = 1; i <= totalCount; i++) {
+                const name = historyDict[i] || "---";
+                const isDecided = !!historyDict[i];
+                const div = document.createElement('div');
+                let groupClass = '';
+                let borderClass = '';
+                if (i <= 4) {
+                    groupClass = isDecided ? 'group-1-done' : 'group-1-pre';
+                    borderClass = isDecided ? '' : 'border-blue-subtle';
+                } else if (i <= 8) {
+                    groupClass = isDecided ? 'group-2-done' : 'group-2-pre';
+                    borderClass = isDecided ? '' : 'border-green-subtle';
+                } else {
+                    groupClass = isDecided ? 'group-3-done' : 'group-3-pre';
+                    borderClass = isDecided ? '' : 'border-orange-subtle';
+                }
+                div.className = `flex items-center px-3 py-2 rounded-xl border-2 transition-all ${groupClass} ${borderClass}`;
+                const numLabelClass = isDecided ? 'opacity-100' : 'opacity-40';
+                div.innerHTML = `
+                    <span class="font-black text-base w-5 ${numLabelClass}">${i}</span>
+                    <span class="border-l-2 border-current/20 ml-2 pl-2 font-bold text-sm truncate flex-1">${name}</span>
+                `;
+                list.appendChild(div);
+            }
+        }
+    </script>
+</body>
+</html>
